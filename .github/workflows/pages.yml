@@ -1,0 +1,85 @@
+name: Pages
+
+# Strona organizacji: przekierowanie na monorise.studio (site/) i podgląd zasobów z publicznego
+# Monorise-Team/MonoriseAssets pod /monorise-assets/. MonoriseAssets nie może uruchomić tego workflow
+# (GITHUB_TOKEN działa tylko w swoim repozytorium), więc co 15 minut sprawdzamy, czy jego main się
+# zmienił, i publikujemy tylko wtedy. Ręcznie: workflow_dispatch.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check MonoriseAssets
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.compare.outputs.deploy }}
+      sha: ${{ steps.compare.outputs.sha }}
+    steps:
+      - name: Compare published and current version
+        id: compare
+        run: |
+          set -euo pipefail
+          SHA="$(git ls-remote https://github.com/Monorise-Team/MonoriseAssets.git refs/heads/main | cut -f1)"
+          PUBLISHED="$(curl -fsSL https://monorise-team.github.io/monorise-assets/version.json 2>/dev/null | jq -r '.sha // empty' || true)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "$SHA" != "$PUBLISHED" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "MonoriseAssets@${SHA:0:7} jest już opublikowane." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Build site
+    needs: check
+    if: needs.check.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Checkout MonoriseAssets
+        uses: actions/checkout@v5
+        with:
+          repository: Monorise-Team/MonoriseAssets
+          ref: ${{ needs.check.outputs.sha }}
+          path: .assets
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          rm -rf _site && mkdir -p _site
+          cp -R site/. _site/
+          touch _site/.nojekyll
+          node .assets/scripts/site.mjs _site/monorise-assets
+          printf '{ "sha": "%s" }\n' "${{ needs.check.outputs.sha }}" > _site/monorise-assets/version.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

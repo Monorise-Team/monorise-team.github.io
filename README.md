@@ -7,4 +7,8 @@ Strona organizacji Monorise-Team na GitHub Pages.
 
 ## Jak to działa
 
-GitHub Pages publikuje gałąź `gh-pages`. Katalog `monorise-assets/` w tej gałęzi nadpisuje workflow `assets.yml` z MonoriseAssets po każdej zmianie na `main` (klucz wdrożeniowy z prawem zapisu, sekret `PAGES_DEPLOY_KEY` w MonoriseAssets). Nie zmieniaj go ręcznie. Gałąź `main` ma tylko ten opis i wspólne pliki organizacji.
+GitHub Pages publikuje wynik workflow `pages.yml`: przekierowanie z `site/` oraz podgląd z publicznego repozytorium MonoriseAssets pod `/monorise-assets/` (składa go skrypt `scripts/site.mjs` z MonoriseAssets). MonoriseAssets nie może uruchomić tego workflow, więc co 15 minut sprawdza on, czy `main` MonoriseAssets się zmienił (porównuje z `/monorise-assets/version.json`), i publikuje tylko wtedy. Od razu: uruchom „Pages” ręcznie w zakładce Actions albo `gh workflow run pages.yml -R Monorise-Team/monorise-team.github.io`.
+
+GitHub wyłącza zaplanowane workflow w publicznym repozytorium po 60 dniach bez commitów. Zwykle nie dojdzie do tego, bo codzienna synchronizacja zasad z Monorise-Team/.github dopisuje tu zmiany; jeśli podgląd przestanie się odświeżać, włącz „Pages” w zakładce Actions.
+
+Zmiany jak w każdym repozytorium Monorise: zgłoszenie, gałąź `flow/<typ>/<numer>-<opis>` od `main`, pull request (zasady w `AGENTS.md`).
